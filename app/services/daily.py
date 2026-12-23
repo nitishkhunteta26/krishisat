@@ -18,7 +18,7 @@ from typing import Optional
 from .. import database as db
 from ..config import get_settings
 from ..schemas import DailyTasksReport, Task
-from . import bundle as bundle_svc, cache, tasks
+from . import bundle as bundle_svc, cache
 from ..services.sentinel import SentinelService
 
 _sentinel = SentinelService()
@@ -50,13 +50,13 @@ async def build_field_daily_tasks(field_id: int, task_date: Optional[str] = None
     if not field:
         raise ValueError(f"Field {field_id} not found")
 
-    # Run the full per-field analysis bundle (task inputs only) once today.
+    # Run the full per-field analysis bundle once today. Requesting "tasks"
+    # pulls in all the task input sections (weather, irrigation, pest_risk, …)
+    # internally; build_bundle already ran tasks.generate(), so bundle["tasks"]
+    # is the finished TasksReport for this field.
     bundle = await bundle_svc.build_bundle(_sentinel, field, ["tasks"], years=5)
+    report = bundle.get("tasks") or {}
     source = bundle.get("data_source", "demo")
-    sections = {k: v for k, v in bundle.items()
-                if k not in ("field", "data_source", "isBeta", "sections_returned")}
-
-    report = await tasks.generate(field, sections, source)
 
     # Overlay today's per-day completions, cap at daily_task_max.
     completed = db.completed_daily_task_ids(field_id, task_date)
