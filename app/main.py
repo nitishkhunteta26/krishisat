@@ -15,7 +15,7 @@ from . import __version__, database
 from . import database as db
 from .branding import get_brand, render_index
 from .config import get_settings
-from .routers import area, fields, language, monitoring, notifications, scouting
+from .routers import area, fields, language, monitoring, notifications, scouting, daily
 from .services import auth, cache, i18n, translate
 from .seed import seed_if_empty
 
@@ -161,6 +161,7 @@ app.include_router(language.router)
 app.include_router(fields.router)
 app.include_router(monitoring.router)
 app.include_router(notifications.router)
+app.include_router(daily.router)
 app.include_router(scouting.router)
 
 

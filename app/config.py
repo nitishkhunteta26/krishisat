@@ -139,6 +139,16 @@ class Settings(BaseSettings):
     # irrigation is due). Keeps just-finished to-dos from popping straight back.
     tasks_suppress_hours: int = 72
 
+    # --- Per-field daily actionable checklist --------------------------------
+    # A fresh per-field list generated once per calendar day (task_date = today),
+    # delivered on demand via GET /api/fields/{id}/daily-tasks and proactively via
+    # an external cron hitting POST /api/fields/{id}/daily-tasks/send.
+    daily_tasks_enabled: bool = True          # master switch for the daily list
+    daily_push_time: str = "08:00"            # HH:MM (local box time) the cron fires
+    daily_push_type: str = "normal"           # "normal" = tray banner, "voice" = TTS
+    daily_task_max: int = 8                   # cap on items in one field's daily list
+    daily_cache_ttl: int = 86_400             # 24 h; list refreshes once per calendar day
+
     # --- Advice LLM backend (pluggable) ------------------------------------
     # The task-writer LLM. By default it reuses the HF router + hf_model above.
     # To point at a DEDICATED model instead — e.g. CropSeek-LLM on an HF

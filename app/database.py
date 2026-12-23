@@ -56,6 +56,17 @@ CREATE TABLE IF NOT EXISTS task_completions (
     completed_at TEXT    NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (field_id, task_id)
 );
+
+-- Per-day completion of a daily checklist item. PK (field_id, task_id, task_date)
+-- so the same item can be done once per calendar day and reappears the next day
+-- if the condition still holds.
+CREATE TABLE IF NOT EXISTS daily_task_completions (
+    field_id    INTEGER NOT NULL,
+    task_id     TEXT    NOT NULL,
+    task_date   TEXT    NOT NULL,   -- 'YYYY-MM-DD'
+    completed_at TEXT   NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (field_id, task_id, task_date)
+);
 """
 
 
@@ -362,4 +373,36 @@ def recent_completed_task_ids(field_id: int, since: str) -> set[str]:
         rows = conn.execute(
             "SELECT task_id FROM task_completions "
             "WHERE field_id = ? AND completed_at >= ?", (field_id, since)).fetchall()
+    return {r[0] for r in rows}
+
+
+# --- per-day daily-task completions ------------------------------------------
+
+def complete_daily_task(field_id: int, task_id: str, task_date: str) -> None:
+    """Mark a daily checklist item done for one calendar day (idempotent)."""
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO daily_task_completions (field_id, task_id, task_date, completed_at) "
+            "VALUES (?, ?, ?, datetime('now')) "
+            "ON CONFLICT(field_id, task_id, task_date) DO UPDATE SET completed_at=datetime('now')",
+            (field_id, task_id, task_date))
+        conn.commit()
+
+
+def uncomplete_daily_task(field_id: int, task_id: str, task_date: str) -> bool:
+    """Un-mark a daily checklist item done. True if a row was removed."""
+    with connect() as conn:
+        cur = conn.execute(
+            "DELETE FROM daily_task_completions WHERE field_id = ? AND task_id = ? AND task_date = ?",
+            (field_id, task_id, task_date))
+        conn.commit()
+    return cur.rowcount > 0
+
+
+def completed_daily_task_ids(field_id: int, task_date: str) -> set[str]:
+    """task_ids the farmer marked done on `task_date` ('YYYY-MM-DD')."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT task_id FROM daily_task_completions "
+            "WHERE field_id = ? AND task_date = ?", (field_id, task_date)).fetchall()
     return {r[0] for r in rows}

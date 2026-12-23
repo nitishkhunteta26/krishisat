@@ -687,6 +687,25 @@ class TasksReport(BaseModel):
     tasks: list[Task]
 
 
+class DailyTasksReport(BaseModel):
+    """One field's actionable list for a single calendar day (task_date).
+
+    Generated once per day and cached with daily_cache_ttl; task_id slugs are
+    stable so completion is scoped to (field_id, task_id, task_date).
+    """
+
+    field_id: int
+    task_date: str                       # 'YYYY-MM-DD' — rolls over at midnight
+    summary: str
+    generated_by: Literal["huggingface", "rules"]
+    model: Optional[str]
+    tasks: list[Task]
+
+
+class SendDailyRequest(BaseModel):
+    field_id: int                        # field-scoped for MVP
+
+
 class HealthReport(BaseModel):
     field_id: int
     field_name: str

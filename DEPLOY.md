@@ -81,6 +81,58 @@ Open `https://crop.yourdomain.com`, draw/select a field, and hit
 
 ---
 
+## 3. Daily tasks (optional proactive push)
+
+Each field now has a fresh daily actionable list at
+`GET /api/fields/{id}/daily-tasks` (pull, always works) and an optional
+proactive push at `POST /api/fields/{id}/daily-tasks/send`. The latter is
+intended for an external cron/systemd timer (no in-process scheduler, to stay
+safe across gunicorn workers).
+
+**Example host crontab** — fires at `daily_push_time` (default 08:00 local box
+time) and pushes today's list to every field that has an owner phone + FCM
+token:
+
+```bash
+# /etc/cron.d/krishisat-daily-tasks
+# Runs at 08:00 every day; adjust DAILY_PUSH_TIME in .env if you change it.
+0 8 * * *    /opt/krishisat/.venv/bin/python /opt/krishisat/tools/daily_push_cron.py
+```
+
+`tools/daily_push_cron.py` (example — adapt to your box):
+
+```python
+import asyncio, os
+import httpx
+from app.main import app   # or import the router/service directly
+
+API_KEY = os.getenv("KRISHISAT_CRON_API_KEY")  # one of API_KEYS
+BASE = "http://127.0.0.1:8000"
+
+async def main():
+    # NOTE: this app has no "list all fields" admin endpoint; iterate the
+    # farmer's fields you know, or add an admin list if you want full coverage.
+    fields = [...]  # [(field_id,)] for this deployment
+    async with httpx.AsyncClient(timeout=60) as client:
+        for (field_id,) in fields:
+            r = await client.post(
+                f"{BASE}/api/fields/{field_id}/daily-tasks/send",
+                headers={"X-API-Key": API_KEY},)
+            print(field_id, r.status_code, r.text)
+
+asyncio.run(main())
+```
+
+- Push is silently skipped (reported as `sent=false` with a reason) when
+  `FIREBASE_SERVICE_ACCOUNT` is not set; the pull endpoint still works, so
+  farmers always have a guaranteed path.
+- The per-field list is cached for `daily_cache_ttl` (default 24 h) keyed on
+  `(field_id, task_date)`, so each field pays the analysis cost once per day.
+- Completion is tracked per day in `daily_task_completions`; an item done today
+  reappears tomorrow if the condition persists.
+
+---
+
 ## Two websites on the box (genie.balwaan.com + krishisat.purplesweetbox.com)
 
 Both run from the **same image** (one push to `main` redeploys both), but each

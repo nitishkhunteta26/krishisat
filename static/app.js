@@ -17,6 +17,7 @@ const state = {
   detailsLoaded: false,
   report: null,
   prescription: null,
+  dailyTasks: null,
   irr: { soil: "loam", method: "surface" },
   scoutPoints: [],
   tab: "health",
@@ -458,7 +459,83 @@ function renderTasks(fieldId, d) {
   });
 }
 
-// Toggle the loading overlay on a detail section by element id.
+// ---- Today's tasks (per-field daily checklist) ------------------------------
+
+function loadDailyTasks(id) {
+  const summary = document.getElementById("daily-tasks-summary");
+  const list = document.getElementById("daily-tasks-list");
+  const badge = document.getElementById("daily-tasks-badge");
+  summary.textContent = "Loading today's tasks…";
+  list.innerHTML = "";
+  badge.textContent = "";
+  setLoading("daily-tasks-panel", true);
+  api.get(`/api/fields/${id}/daily-tasks`)
+    .then((d) => { if (state.selectedId === id) { state.dailyTasks = d; renderDailyTasks(id, d); } })
+    .catch(() => {
+      if (state.selectedId === id) summary.textContent = "Today's tasks unavailable right now.";
+    })
+    .finally(() => { if (state.selectedId === id) setLoading("daily-tasks-panel", false); });
+}
+
+function refreshDailyTaskBadge(d) {
+  const badge = document.getElementById("daily-tasks-badge");
+  const tasks = d.tasks || [];
+  const pending = tasks.filter((t) => !t.done).length;
+  badge.textContent = pending ? `${pending} to do` : (tasks.length ? "all done" : "");
+  badge.className = "tasks-badge" + (pending ? " has" : "");
+}
+
+function renderDailyTasks(fieldId, d) {
+  const summary = document.getElementById("daily-tasks-summary");
+  const list = document.getElementById("daily-tasks-list");
+  const badge = document.getElementById("daily-tasks-badge");
+  const tasks = d.tasks || [];
+
+  refreshDailyTaskBadge(d);
+  summary.textContent = d.summary || "";
+
+  if (!tasks.length) {
+    list.innerHTML = '<li class="task-empty">No action needed today. ✅</li>';
+    return;
+  }
+
+  list.innerHTML = "";
+  tasks.forEach((t) => {
+    const li = document.createElement("li");
+    li.className = `task prio-${t.priority}` + (t.done ? " done" : "");
+    li.innerHTML = `
+      <label class="task-check">
+        <input type="checkbox" ${t.done ? "checked" : ""} />
+        <span class="task-ic">${TASK_ICON[t.category] || "📌"}</span>
+      </label>
+      <div class="task-body">
+        <div class="task-title">${escapeHtml(t.title)}</div>
+        <div class="task-detail">${escapeHtml(t.detail || "")}</div>
+        <div class="task-meta">
+          <span class="task-due">⏱ ${escapeHtml(t.due || "")}</span>
+          <span class="task-prio prio-${t.priority}">${t.priority}</span>
+        </div>
+      </div>`;
+    // Persist per-day completion server-side; optimistic UI with revert.
+    li.querySelector("input").addEventListener("change", async (e) => {
+      const done = e.target.checked;
+      t.done = done;
+      li.classList.toggle("done", done);
+      refreshDailyTaskBadge(d);
+      const url = `/api/fields/${fieldId}/daily-tasks/${encodeURIComponent(t.id)}/complete`;
+      try {
+        if (done) await api.post(url, {}); else await api.del(url);
+      } catch {
+        t.done = !done;
+        e.target.checked = !done;
+        li.classList.toggle("done", !done);
+        refreshDailyTaskBadge(d);
+      }
+    });
+    list.appendChild(li);
+  });
+}
+
 function setLoading(secId, on) {
   const el = document.getElementById(secId);
   if (el) el.classList.toggle("loading", on);
@@ -491,6 +568,7 @@ function loadDetails(id) {
   loadIrrigation(id);
   loadSection("radar", id, "radar", renderRadar);
   loadTasks(id);   // "Tasks for you" — lives under the Advisory tab
+  loadDailyTasks(id);   // per-field daily checklist, fresh every calendar day
   loadSection("advisory", id, "advisory", renderAdvisory);
   loadSection("market", id, "market", renderMarket);
   loadSection("yield", id, "yield", renderYield);
