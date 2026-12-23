@@ -1,0 +1,31 @@
+# Bare-metal (no Docker) systemd unit. Alternative to docker-compose.
+# Install to /etc/systemd/system/krishisat.service, then:
+#   systemctl daemon-reload && systemctl enable --now krishisat
+# Assumes the repo is at /opt/krishisat with a venv at /opt/krishisat/.venv
+# (created with: python3 -m venv .venv && .venv/bin/pip install -r requirements.txt gunicorn)
+
+[Unit]
+Description=KrishiSat crop monitoring (FastAPI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/krishisat
+Environment=MPLBACKEND=Agg
+Environment=MPLCONFIGDIR=/tmp/mpl
+EnvironmentFile=/opt/krishisat/.env
+ExecStart=/opt/krishisat/.venv/bin/gunicorn app.main:app \
+    -k uvicorn.workers.UvicornWorker -w 3 -b 127.0.0.1:8090 \
+    --timeout 180 --graceful-timeout 30
+Restart=always
+RestartSec=3
+# Light hardening
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/opt/krishisat/data /tmp/mpl
+
+[Install]
+WantedBy=multi-user.target

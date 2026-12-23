@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Environment / secrets
+.env
+
+# App data
+data/*.db
+data/uploads/
+data/cache/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# Test tooling
+node_modules/
+package.json
+package-lock.json
+ui_test.png
+
+# Generated reports / previews
+*.pdf
+report_preview.png

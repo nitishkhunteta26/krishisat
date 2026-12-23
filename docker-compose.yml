@@ -1,0 +1,51 @@
+# Two websites from ONE image, each with its own branding, database and port:
+#   krishisat      -> 127.0.0.1:8090 -> genie.balwaan.com            (APP_BRAND=balwaan, ./data)
+#   krishisat-web  -> 127.0.0.1:8091 -> krishisat.purplesweetbox.com (APP_BRAND=krishisat, ./data-krishisat)
+# Both are published ONLY on localhost; host nginx terminates TLS (deploy/nginx-*.conf).
+services:
+  krishisat:
+    # CI/CD builds this on GitHub runners and pushes to GHCR; the box only pulls
+    # (building numpy/matplotlib on the small OVH box would risk OOM).
+    image: ghcr.io/purple-sweetbox/krishisat:latest
+    build: .                           # local dev: `docker compose up -d --build`
+    container_name: krishisat
+    restart: unless-stopped
+    env_file: .env                     # Copernicus + data.gov keys (kept off git)
+    environment:
+      - APP_BRAND=balwaan              # genie.balwaan.com identity (the default)
+      - DATABASE_PATH=data/crops.db
+    volumes:
+      - ./data:/app/data               # SQLite DB + scouting photo uploads (persist)
+    ports:
+      - "127.0.0.1:8090:8000"          # localhost only; proxy terminates TLS
+    # Shared 4 GB box: cap memory so this can never starve the other services.
+    mem_limit: 1200m
+    mem_reservation: 384m
+    logging:                           # don't let logs grow unbounded
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    # If your other apps share a docker network with the proxy (e.g. Traefik),
+    # drop the `ports` block and attach to that network instead:
+    # networks: [web]
+
+  # KrishiSat-branded site. Same image + secrets, separate data (starts empty).
+  krishisat-web:
+    image: ghcr.io/purple-sweetbox/krishisat:latest
+    container_name: krishisat-web
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - APP_BRAND=krishisat
+      - DATABASE_PATH=data/crops.db
+    volumes:
+      - ./data-krishisat:/app/data     # its OWN DB + photos (not shared with genie)
+    ports:
+      - "127.0.0.1:8091:8000"
+    mem_limit: 1200m
+    mem_reservation: 384m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+# networks:
+#   web:
+#     external: true

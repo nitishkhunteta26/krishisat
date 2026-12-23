@@ -1,0 +1,1237 @@
+{
+  "info": {
+    "name": "KrishiSat API",
+    "_postman_id": "b7a1e2c4-3d5f-4a6b-9c8d-krishisat0001",
+    "description": "Satellite crop-monitoring API for Indian farms. Auth is a single app-level API key (X-API-Key); farmers are identified by the mobile number tagged to their fields (unverified). Set the collection variables below (baseUrl, apiKey, phone) and run. Create a field first — its id is saved to {{fieldId}} automatically. See API_DOCUMENTATION.md for full details.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "X-API-Key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://krishisat.purplesweetbox.com",
+      "type": "string"
+    },
+    {
+      "key": "apiKey",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "phone",
+      "value": "9876543210",
+      "type": "string"
+    },
+    {
+      "key": "fieldId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "obsId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "years",
+      "value": "5",
+      "type": "string"
+    },
+    {
+      "key": "taskId",
+      "value": "irrigation-irrigate-the-field-now",
+      "type": "string"
+    },
+    {
+      "key": "deviceId",
+      "value": "test-device-001",
+      "type": "string"
+    },
+    {
+      "key": "fcmToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "lang",
+      "value": "hi",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Status (public)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "status"
+              ]
+            },
+            "description": "Health / data-mode check. Public — no API key needed."
+          }
+        },
+        {
+          "name": "Mobile sections (public)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/mobile-sections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mobile-sections"
+              ]
+            },
+            "description": "Valid `sections` keys for the bundle endpoint."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Language",
+      "description": "Select and change the farmer's language. 12 supported: en, hi, bn, as, mr, te, ta, gu, ur (RTL), kn, or, ml. Once set, any request carrying ?phone= is localised automatically - no need to append ?lang= everywhere. Precedence: ?lang= > saved preference > Accept-Language > English.",
+      "item": [
+        {
+          "name": "List languages (picker)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/languages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "languages"
+              ]
+            },
+            "description": "Every language the API can answer in: code, English name, native name, rtl flag. Drives the app's picker."
+          }
+        },
+        {
+          "name": "Set / change language",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/user/language",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "user",
+                "language"
+              ]
+            },
+            "description": "Upsert - the same call selects a language and changes it later. Creates the farmer record if the number is new, so you can ask on first launch before any field exists. An unsupported code returns 422 rather than silently falling back to English. Saves the chosen code to {{lang}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"language\": \"hi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j && j.code) {",
+                  "  pm.collectionVariables.set('lang', j.code);",
+                  "  console.log('Saved lang =', j.code);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get current language",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/user/language?phone={{phone}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "user",
+                "language"
+              ],
+              "query": [
+                {
+                  "key": "phone",
+                  "value": "{{phone}}"
+                }
+              ]
+            },
+            "description": "The farmer's saved language (defaults to en if never set)."
+          }
+        },
+        {
+          "name": "Localised data (saved preference)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields-summary?phone={{phone}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields-summary"
+              ],
+              "query": [
+                {
+                  "key": "phone",
+                  "value": "{{phone}}"
+                }
+              ]
+            },
+            "description": "No ?lang needed - the saved preference applies because ?phone= is present. Enum values are unchanged; a *_label sibling carries the translation, so branch on `status` and display `status_label`. Check language.prose_translated: free text is English until a translation backend is configured."
+          }
+        },
+        {
+          "name": "Localised data (one-off ?lang)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/pest-risk?lang={{lang}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "pest-risk"
+              ],
+              "query": [
+                {
+                  "key": "lang",
+                  "value": "{{lang}}",
+                  "description": "Overrides the saved preference for this request. ?lang=en forces English."
+                }
+              ]
+            },
+            "description": "Explicit ?lang beats the saved preference. Works on every /api/* JSON endpoint."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fields",
+      "item": [
+        {
+          "name": "Create field",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 created', () => pm.response.code === 201);",
+                  "const j = pm.response.json();",
+                  "if (j && j.id) {",
+                  "  pm.collectionVariables.set('fieldId', j.id);",
+                  "  console.log('Saved fieldId =', j.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"North paddy plot\",\n  \"crop\": \"rice\",\n  \"season\": \"kharif\",\n  \"owner\": \"Ravi Kumar\",\n  \"phone\": \"{{phone}}\",\n  \"seed_variety\": \"Pusa Basmati 1121\",\n  \"sowing_date\": \"2026-06-20\",\n  \"device_id\": \"{{deviceId}}\",\n  \"fcm_token\": \"{{fcmToken}}\",\n  \"geometry\": {\n    \"type\": \"Polygon\",\n    \"coordinates\": [[[79.13,10.78],[79.14,10.78],[79.14,10.79],[79.13,10.79],[79.13,10.78]]]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/fields",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields"
+              ]
+            },
+            "description": "Create a field from a map-drawn GeoJSON polygon. `phone` tags it to the farmer (unverified); omit for a public field. `seed_variety` and `sowing_date` (YYYY-MM-DD) are optional. Area is computed server-side. The returned id is saved to {{fieldId}}. `device_id`/`fcm_token` set the push target — stored on the FARMER (so they cover all their fields) and therefore require `phone`, else 422. fcm_token is WRITE-ONLY (stored, never returned). The boundary is validated against ESA WorldCover land cover: >50% built-up (or >60% water) returns 422 with detail.code='not_farmland'. Send \"allow_non_farmland\": true to override. Fails open if land cover is unreachable."
+          }
+        },
+        {
+          "name": "List fields (by phone)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields?phone={{phone}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields"
+              ],
+              "query": [
+                {
+                  "key": "phone",
+                  "value": "{{phone}}",
+                  "description": "Omit to list public/demo fields instead."
+                }
+              ]
+            },
+            "description": "That farmer's fields. Remove the `phone` query to get the public/demo fields."
+          }
+        },
+        {
+          "name": "Get field",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update field",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"crop\": \"wheat\",\n  \"seed_variety\": \"PBW 343\",\n  \"sowing_date\": \"2026-11-15\",\n  \"device_id\": \"{{deviceId}}\",\n  \"fcm_token\": \"{{fcmToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}"
+              ]
+            },
+            "description": "Any of name, crop, season, owner, notes, seed_variety, sowing_date, device_id, fcm_token (only sent keys change). sowing_date must be YYYY-MM-DD. device_id/fcm_token are stored on the farmer, so ONE patch on any of their fields rotates the token for all of them; the field must have a `phone` owner, else 422."
+          }
+        },
+        {
+          "name": "Delete field",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home & Bundle",
+      "item": [
+        {
+          "name": "Fields summary (home screen)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields-summary?phone={{phone}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields-summary"
+              ],
+              "query": [
+                {
+                  "key": "phone",
+                  "value": "{{phone}}",
+                  "description": "Omit for public/demo fields."
+                }
+              ]
+            },
+            "description": "All of a farmer's fields with latest NDVI, status and trend — one call for the home list."
+          }
+        },
+        {
+          "name": "Bundle — first screen (fast subset)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/bundle?sections=report,advisory,weather,vigor,pest_risk",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "bundle"
+              ],
+              "query": [
+                {
+                  "key": "sections",
+                  "value": "report,advisory,weather,vigor,pest_risk"
+                }
+              ]
+            },
+            "description": "Recommended first-open call. Each section is isolated — a failed one is {\"error\": \"...\"} and the rest still return."
+          }
+        },
+        {
+          "name": "Bundle — everything",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/bundle?years={{years}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "bundle"
+              ],
+              "query": [
+                {
+                  "key": "sections",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Comma list; omit for all."
+                },
+                {
+                  "key": "years",
+                  "value": "{{years}}",
+                  "description": "History/credit window (2-10)."
+                }
+              ]
+            },
+            "description": "Every analysis in one payload. Cold field ~10-15s; warm (cached) sub-second."
+          }
+        },
+        {
+          "name": "Area summary (cropland + holdings)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              },
+              "raw": "{\n  \"geometry\": {\n    \"type\": \"Polygon\",\n    \"coordinates\": [[[75.2775,30.4275],[75.3225,30.4275],[75.3225,30.4725],[75.2775,30.4725],[75.2775,30.4275]]]\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/area-summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "area-summary"
+              ]
+            },
+            "description": "Land-cover breakdown for any drawn region + cropland area + an INDICATIVE number of holdings. `measured` is a real pixel count; `estimated.holdings` is cropland area / state average holding size - not a count of farms. Max 5,000 km2. Optional \"state\" skips the reverse-geocode."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tasks (to-dos)",
+      "description": "The farmer's actionable checklist, and marking items done. Run 'Get tasks' first — it saves the first task's id to {{taskId}} so the complete/un-complete requests work immediately.",
+      "item": [
+        {
+          "name": "Get tasks",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j && j.tasks && j.tasks.length) {",
+                  "  pm.collectionVariables.set('taskId', j.tasks[0].id);",
+                  "  console.log('Saved taskId =', j.tasks[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "tasks"
+              ]
+            },
+            "description": "Prioritised 'what to do now' checklist. Each task has a stable `id` and a `done` flag. Factors in the farmer's scouting observations and suppresses tasks already marked done. generated_by is 'huggingface' when an HF model is configured, else 'rules'. Also available as the `tasks` bundle section. The test script saves the first task's id to {{taskId}}. Also factors in the field's seed_variety and sowing_date (crop age) when generating advice."
+          }
+        },
+        {
+          "name": "Mark task done",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/tasks/{{taskId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "tasks",
+                "{{taskId}}",
+                "complete"
+              ]
+            },
+            "description": "Mark a task complete by its `id` slug (persists server-side, syncs app <-> portal). It is suppressed from regeneration for ~72h. -> { field_id, task_id, done: true }"
+          }
+        },
+        {
+          "name": "Un-mark task done",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/tasks/{{taskId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "tasks",
+                "{{taskId}}",
+                "complete"
+              ]
+            },
+            "description": "Un-complete a task so it becomes active again if still relevant. -> { field_id, task_id, done: false }"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Analyses",
+      "item": [
+        {
+          "name": "Report (health + NDVI series)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/report",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "report"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Advisory",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/advisory",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "advisory"
+              ]
+            },
+            "description": "Growth stage, vigour and prioritised actions. When the field has a recorded sowing_date the stage is derived from it (emergence_source:\"sowing_date\"); otherwise it is inferred from the NDVI green-up curve (\"ndvi\"). Response also echoes seed_variety and sowing_date."
+          }
+        },
+        {
+          "name": "Vigor map (stress zones)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/vigor-map",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "vigor-map"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Weather + agro-met",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/weather",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "weather"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Irrigation schedule",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/irrigation?soil=loam&method=surface",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "irrigation"
+              ],
+              "query": [
+                {
+                  "key": "soil",
+                  "value": "loam",
+                  "description": "sand|sandy_loam|loam|clay_loam|clay"
+                },
+                {
+                  "key": "method",
+                  "value": "surface",
+                  "description": "surface|sprinkler|drip"
+                },
+                {
+                  "key": "deplete",
+                  "value": "",
+                  "disabled": true,
+                  "description": "0-100 allowable-depletion override"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Pest & disease risk",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/pest-risk",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "pest-risk"
+              ]
+            },
+            "description": "Per-crop threat models. Susceptible-stage windows use the recorded sowing_date when available, else the NDVI estimate."
+          }
+        },
+        {
+          "name": "Radar (Sentinel-1)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/radar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "radar"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Damage assessment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/damage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "damage"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Detect crop",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/detect-crop",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "detect-crop"
+              ]
+            }
+          }
+        },
+        {
+          "name": "History (multi-year)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/history?years={{years}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "years",
+                  "value": "{{years}}",
+                  "description": "1-10"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Credit readiness",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/credit?years={{years}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "credit"
+              ],
+              "query": [
+                {
+                  "key": "years",
+                  "value": "{{years}}",
+                  "description": "2-10"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Yield estimate",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/yield",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "yield"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Market prices + profit",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/market",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "market"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Prescription (VR plan)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/prescription",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "prescription"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Scouting",
+      "item": [
+        {
+          "name": "List observations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/scout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "scout"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add observation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j && j.id) { pm.collectionVariables.set('obsId', j.id); console.log('Saved obsId =', j.id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "lat",
+                  "value": "10.786",
+                  "type": "text"
+                },
+                {
+                  "key": "lon",
+                  "value": "79.135",
+                  "type": "text"
+                },
+                {
+                  "key": "category",
+                  "value": "pest",
+                  "type": "text",
+                  "description": "pest|disease|weed|water|nutrient|damage|healthy|other"
+                },
+                {
+                  "key": "severity",
+                  "value": "high",
+                  "type": "text",
+                  "description": "low|medium|high"
+                },
+                {
+                  "key": "note",
+                  "value": "Stem borer dead-hearts in NE corner.",
+                  "type": "text"
+                },
+                {
+                  "key": "source",
+                  "value": "gps",
+                  "type": "text"
+                },
+                {
+                  "key": "photo",
+                  "type": "file",
+                  "src": [],
+                  "description": "Optional JPEG/PNG"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/scout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "scout"
+              ]
+            },
+            "description": "multipart/form-data. Attach a photo by selecting a file for the `photo` field (optional). The created obs id is saved to {{obsId}}."
+          }
+        },
+        {
+          "name": "Observation photo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/scout/{{obsId}}/photo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "scout",
+                "{{obsId}}",
+                "photo"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete observation",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/scout/{{obsId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "scout",
+                "{{obsId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "Send notification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "send"
+              ]
+            },
+            "description": "Push a notification via Firebase Cloud Messaging to one or more farmers, targeted by phone / phones / field_id (merged, de-duplicated). type='normal' shows a tray banner; type='voice' is a silent data-only message the app is expected to speak aloud via on-device TTS (for low-literacy farmers) instead of showing a banner. With translate=true (default), title/body are machine-translated once per distinct recipient language before sending. Requires FIREBASE_SERVICE_ACCOUNT configured server-side, else 503. A recipient with no fcm_token on file is reported in results[] but not sent to; an unknown phone/field is skipped. 422 if no recipient resolves at all.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"title\": \"Irrigate now\",\n  \"body\": \"Your field needs water today.\",\n  \"type\": \"normal\",\n  \"data\": {\n    \"deep_link\": \"field/{{fieldId}}\"\n  },\n  \"translate\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Exports",
+      "description": "Binary downloads. Click 'Send and Download' (chevron next to Send) to save the file. Requests inherit the X-API-Key header.",
+      "item": [
+        {
+          "name": "Soil health report (PDF)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/report.pdf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "report.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Damage claim (PDF)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/claim.pdf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "claim.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Credit report (PDF)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/credit.pdf?years={{years}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "credit.pdf"
+              ],
+              "query": [
+                {
+                  "key": "years",
+                  "value": "{{years}}",
+                  "description": "2-10"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Prescription (GeoJSON)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/prescription.geojson",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "prescription.geojson"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Prescription (CSV)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/prescription.csv",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "prescription.csv"
+              ]
+            }
+          }
+        },
+        {
+          "name": "NDVI image (PNG, live mode only)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/fields/{{fieldId}}/ndvi-image",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "fields",
+                "{{fieldId}}",
+                "ndvi-image"
+              ]
+            },
+            "description": "503 in demo mode."
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{APP_NAME}} — Crop Monitoring (Sentinel-2)</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet"
+        href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
+  <link rel="icon" href="{{FAVICON}}" />
+  <link rel="stylesheet" href="/style.css" />{{BRAND_STYLE}}
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      {{LOGO_HTML}}
+      <div>
+        <h1>{{APP_NAME}}</h1>
+        <p>Sentinel-2 crop monitoring for Indian farms</p>
+      </div>
+    </div>
+    <div class="top-right">
+      <div id="source-badge" class="badge badge-demo">checking…</div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Sidebar: field list + add form -->
+    <aside class="sidebar">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Fields</h2>
+          <span id="field-count" class="pill">0</span>
+        </div>
+        <ul id="field-list" class="field-list"></ul>
+        <form id="my-fields-form" class="my-fields" autocomplete="off">
+          <input name="phone" type="tel" inputmode="numeric"
+                 placeholder="Your mobile number" />
+          <button type="submit" class="ghost">Show</button>
+        </form>
+        <div id="my-fields-msg" class="my-fields-msg"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Add a field</h2>
+        <p class="hint">
+          Use the ▱ polygon tool on the map to trace a field boundary, then fill
+          in the details and save.
+        </p>
+        <form id="field-form" class="field-form">
+          <label>Name<input name="name" required placeholder="e.g. North paddy plot" /></label>
+          <div class="row">
+            <label>Crop
+              <select name="crop">
+                <option value="wheat">Wheat</option>
+                <option value="rice">Rice / Paddy</option>
+                <option value="cotton">Cotton</option>
+                <option value="sugarcane">Sugarcane</option>
+                <option value="maize">Maize</option>
+                <option value="onion">Onion</option>
+                <option value="soybean">Soybean</option>
+                <option value="unknown" selected>Other / Unknown</option>
+              </select>
+            </label>
+            <label>Season
+              <select name="season">
+                <option value="kharif">Kharif</option>
+                <option value="rabi">Rabi</option>
+                <option value="zaid">Zaid</option>
+                <option value="perennial">Perennial</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <label>Seed variety
+              <input name="seed_variety" placeholder="e.g. PBW 343 (optional)" />
+            </label>
+            <label>Date of sowing
+              <input name="sowing_date" type="date" />
+            </label>
+          </div>
+          <label>Owner<input name="owner" placeholder="Farmer name (optional)" /></label>
+          <label>Mobile number
+            <input name="phone" type="tel" inputmode="numeric"
+                   placeholder="10-digit mobile (optional)" />
+          </label>
+          <div id="draw-status" class="draw-status">No boundary drawn yet.</div>
+          <button type="submit" id="save-btn" disabled>Save field</button>
+        </form>
+      </section>
+    </aside>
+
+    <!-- Map -->
+    <section class="map-wrap">
+      <!-- Find-my-farm search overlay -->
+      <div class="map-search">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input id="search-input" type="text" autocomplete="off"
+                 placeholder="Find your farm — village, town, or  lat, long" />
+          <button id="locate-btn" type="button" title="Use my current GPS location">📍</button>
+        </div>
+        <ul id="search-results" class="search-results hidden"></ul>
+      </div>
+      <div id="map"></div>
+    </section>
+
+    <!-- Detail panel -->
+    <aside id="detail" class="detail hidden">
+      <button id="detail-close" class="close">✕</button>
+      <h2 id="d-name">—</h2>
+      <div class="meta" id="d-meta"></div>
+      <div id="d-alerts" class="alerts"></div>
+
+      <div class="status-row">
+        <div class="status-card">
+          <span class="label">Latest NDVI</span>
+          <span id="d-ndvi" class="big">—</span>
+          <span id="d-date" class="sub"></span>
+        </div>
+        <div class="status-card">
+          <span class="label">Health</span>
+          <span id="d-status" class="big status-badge">—</span>
+          <span id="d-trend" class="sub"></span>
+        </div>
+        <div class="status-card">
+          <span class="label">Weather</span>
+          <span class="big c-w-line">
+            <span id="c-w-icon" class="c-w-icon"></span>
+            <span id="c-w-temp">—</span>
+          </span>
+          <span id="c-w-sub" class="sub"></span>
+        </div>
+        <div class="status-card">
+          <span class="label">Pest &amp; disease</span>
+          <span id="c-p-level" class="big">—</span>
+          <span id="c-p-sub" class="sub"></span>
+        </div>
+      </div>
+
+      <!-- Quick action-plan insight (compact sidebar) -->
+      <section id="rx-compact" class="rx-compact">
+        <h4>📋 Action plan</h4>
+        <p id="rxc-summary" class="rxc-summary"></p>
+        <div id="rxc-totals" class="rx-totals"></div>
+        <div id="rxc-scout" class="rxc-scout"></div>
+      </section>
+
+      <!-- Toolbar: tabs on the left, actions on the right (single row when expanded) -->
+      <div class="detail-toolbar">
+        <nav id="detail-tabs" class="detail-tabs">
+          <button type="button" data-tab="health" class="on">🌱 Crop health</button>
+          <button type="button" data-tab="advisory">🧭 Advisory</button>
+          <button type="button" data-tab="water">💧 Water &amp; weather</button>
+          <button type="button" data-tab="finance">💰 Finance</button>
+          <button type="button" data-tab="records">📅 History &amp; claims</button>
+        </nav>
+        <div class="detail-actions">
+          <button id="detail-expand" class="expand-btn" type="button">View all details →</button>
+          <button id="report-btn" class="report-btn" type="button">⬇ Soil health report (PDF)</button>
+          <button id="delete-btn" class="danger">Delete field</button>
+        </div>
+      </div>
+
+      <!-- Full detail dashboard (hidden until expanded) -->
+      <div id="detail-full">
+
+      <!-- Crop detection (from NDVI phenology) -->
+      <section data-tab="health" id="cropdetect" class="cropdetect">
+        <div class="cd-head">
+          <h3>🔎 Crop detection</h3>
+          <span id="cd-conf" class="cd-badge">—</span>
+        </div>
+        <p id="cd-summary" class="cd-summary">Detecting crop…</p>
+        <div id="cd-body">
+          <div id="cd-best" class="cd-best"></div>
+          <div id="cd-candidates" class="cd-candidates"></div>
+        </div>
+      </section>
+
+      <!-- Weather & agro-met -->
+      <section data-tab="water" id="weather" class="weather">
+        <h3>🌦️ Weather &amp; agro-met</h3>
+        <p id="w-summary" class="weather-summary">Loading forecast…</p>
+        <div id="w-current" class="w-current"></div>
+        <div id="w-forecast" class="w-forecast"></div>
+        <div class="agromet-grid">
+          <div class="am-card" id="am-irrigation">
+            <div class="am-top"><span class="am-ic">💧</span><span class="am-title">Irrigation</span>
+              <span id="am-irr-badge" class="am-badge"></span></div>
+            <div id="am-irr-detail" class="am-detail"></div>
+          </div>
+          <div class="am-card" id="am-spray">
+            <div class="am-top"><span class="am-ic">🚜</span><span class="am-title">Spray window</span>
+              <span id="am-spray-badge" class="am-badge"></span></div>
+            <div id="am-spray-detail" class="am-detail"></div>
+          </div>
+          <div class="am-card" id="am-disease">
+            <div class="am-top"><span class="am-ic">🦠</span><span class="am-title">Disease risk</span>
+              <span id="am-dis-badge" class="am-badge"></span></div>
+            <div id="am-dis-detail" class="am-detail"></div>
+          </div>
+          <div class="am-card" id="am-gdd">
+            <div class="am-top"><span class="am-ic">🌡️</span><span class="am-title">Heat (GDD)</span>
+              <span id="am-gdd-badge" class="am-badge"></span></div>
+            <div id="am-gdd-detail" class="am-detail"></div>
+          </div>
+        </div>
+        <div id="w-alerts" class="weather-alerts"></div>
+      </section>
+
+      <!-- Irrigation scheduler (soil-water balance) -->
+      <section data-tab="water" id="irrigation" class="irrigation">
+        <div class="irr-head">
+          <h3>💧 Irrigation scheduler</h3>
+          <div class="irr-controls">
+            <select id="irr-soil" title="Soil type">
+              <option value="sand">Sand</option>
+              <option value="sandy_loam">Sandy loam</option>
+              <option value="loam" selected>Loam</option>
+              <option value="clay_loam">Clay loam</option>
+              <option value="clay">Clay</option>
+            </select>
+            <select id="irr-method" title="Irrigation method">
+              <option value="surface" selected>Surface</option>
+              <option value="sprinkler">Sprinkler</option>
+              <option value="drip">Drip</option>
+            </select>
+          </div>
+        </div>
+        <p id="irr-summary" class="irr-summary">Building schedule…</p>
+        <div id="irr-body">
+          <div class="irr-hero">
+            <div>
+              <span id="irr-deficit" class="irr-big">—</span>
+              <span class="irr-unit">mm deficit</span>
+            </div>
+            <span id="irr-status" class="irr-status-badge">—</span>
+          </div>
+          <div class="irr-bar" title="Root-zone water depletion">
+            <div id="irr-bar-fill" class="irr-bar-fill"></div>
+            <div id="irr-bar-raw" class="irr-bar-raw"></div>
+          </div>
+          <div class="irr-bar-labels">
+            <span>Full</span><span id="irr-raw-lbl" class="irr-raw-lbl">trigger</span>
+            <span>Empty</span>
+          </div>
+          <div class="irr-next" id="irr-next"></div>
+          <div class="irr-stats" id="irr-stats"></div>
+          <table class="irr-table"><thead><tr>
+            <th>Day</th><th>ETc</th><th>Rain</th><th>Deficit</th><th></th>
+          </tr></thead><tbody id="irr-sched"></tbody></table>
+          <p id="irr-assume" class="irr-assume"></p>
+        </div>
+      </section>
+
+      <!-- Tasks — AI-assisted actionable points to do right now -->
+      <section data-tab="advisory" id="tasks-panel" class="tasks-panel">
+        <div class="tasks-head">
+          <h4>✅ Tasks for you</h4>
+          <span id="tasks-badge" class="tasks-badge"></span>
+        </div>
+        <p id="tasks-summary" class="tasks-summary">Loading tasks…</p>
+        <ul id="tasks-list" class="tasks-list"></ul>
+      </section>
+
+      <!-- Satellite-driven crop advisory -->
+      <section data-tab="advisory" id="advisory" class="advisory">
+        <div class="advisory-head">
+          <h3>🧭 Crop advisory</h3>
+          <span id="a-stage" class="stage-chip"></span>
+        </div>
+        <div id="a-vigor" class="vigor-bar"></div>
+        <p id="a-summary" class="advisory-summary"></p>
+        <div id="a-items" class="advisory-items"></div>
+        <p class="advisory-foot">
+          Decision-support from Sentinel-2 vegetation indices — pair with field
+          scouting and local agronomy advice.
+        </p>
+      </section>
+
+      <!-- Pest & disease early warning -->
+      <section data-tab="advisory" id="pest" class="pest">
+        <div class="pest-head">
+          <h3>🐛 Pest &amp; disease early warning</h3>
+          <span id="pr-overall" class="pr-badge">—</span>
+        </div>
+        <p id="pr-summary" class="pest-summary">Assessing threats…</p>
+        <div id="pr-threats" class="pr-threats"></div>
+        <p id="pr-assume" class="pest-assume"></p>
+      </section>
+
+      <!-- Market price & profit calculator -->
+      <section data-tab="finance" id="market" class="market">
+        <div class="market-head">
+          <h3>💰 Market price &amp; profit</h3>
+          <span id="mk-source" class="am-badge"></span>
+        </div>
+        <p id="mk-summary" class="market-summary"></p>
+        <div class="mk-price-row">
+          <div class="stat-cell"><span class="label">Avg modal</span>
+            <span id="mk-avg" class="big">—</span><span class="sub">₹/qtl</span></div>
+          <div class="stat-cell"><span class="label">Range</span>
+            <span id="mk-range" class="big">—</span><span id="mk-best" class="sub"></span></div>
+          <div class="stat-cell"><span class="label">MSP / FRP</span>
+            <span id="mk-msp" class="big">—</span><span class="sub">₹/qtl</span></div>
+        </div>
+        <details class="mk-markets">
+          <summary id="mk-markets-sum">Mandi prices</summary>
+          <div id="mk-markets-list" class="mk-markets-list"></div>
+        </details>
+
+        <div class="mk-calc">
+          <h4>Profit calculator <span class="mk-hint">(per acre — edit any value)</span></h4>
+          <div class="mk-inputs">
+            <label>Area (acre)<input id="mk-area" type="number" step="0.1" readonly /></label>
+            <label>Yield (qtl/acre)<input id="mk-yield" type="number" step="0.5" /></label>
+            <label>Price (₹/qtl)<input id="mk-price" type="number" step="10" /></label>
+            <label>Cost (₹/acre)<input id="mk-cost" type="number" step="100" /></label>
+          </div>
+          <div class="mk-results" id="mk-results"></div>
+        </div>
+      </section>
+
+      <!-- Yield estimate & benchmarking -->
+      <section data-tab="finance" id="yield" class="yield">
+        <div class="yield-head">
+          <h3>🌾 Yield estimate</h3>
+          <span id="y-conf" class="am-badge"></span>
+        </div>
+        <p id="y-summary" class="yield-summary"></p>
+        <div id="y-body">
+          <div class="y-hero">
+            <div class="y-main">
+              <span id="y-val" class="y-big">—</span>
+              <span class="y-unit">qtl/acre</span>
+              <div id="y-range" class="y-sub"></div>
+            </div>
+            <div class="y-total">
+              <div id="y-total-t" class="y-total-val">—</div>
+              <div class="y-total-lbl">tonnes total</div>
+            </div>
+          </div>
+          <div class="y-attain">
+            <div class="y-attain-lbl"><span>Attainment of potential</span>
+              <span id="y-attain-pct">—</span></div>
+            <div class="y-bar"><div id="y-bar-fill" class="y-bar-fill"></div></div>
+          </div>
+          <div class="y-bench">
+            <div class="stat-cell"><span class="label">vs Regional</span>
+              <span id="y-vs" class="big">—</span><span id="y-regional" class="sub"></span></div>
+            <div class="stat-cell"><span class="label">Yield gap</span>
+              <span id="y-gap" class="big">—</span><span class="sub">qtl/ha achievable</span></div>
+            <div class="stat-cell"><span class="label">Peak NDVI</span>
+              <span id="y-peak" class="big">—</span><span id="y-peak-date" class="sub"></span></div>
+          </div>
+          <div id="y-peers" class="y-peers"></div>
+          <div id="y-revenue" class="y-revenue"></div>
+          <p id="y-note" class="y-note"></p>
+        </div>
+      </section>
+
+      <!-- Field vigour, moisture stress & stress zones -->
+      <section data-tab="health" id="vigor" class="vigor">
+        <div class="vigor-head">
+          <h3>🛰️ Vigour & stress zones</h3>
+          <button id="zones-toggle" class="mini-btn" type="button">Hide zones</button>
+        </div>
+        <div class="stat3">
+          <div class="stat-cell">
+            <span class="label">Vigour</span>
+            <span id="v-score" class="big">—</span>
+            <span id="v-rating" class="sub"></span>
+          </div>
+          <div class="stat-cell">
+            <span class="label">Moisture</span>
+            <span id="v-moist" class="big">—</span>
+            <span id="v-moist-sub" class="sub"></span>
+          </div>
+          <div class="stat-cell">
+            <span class="label">Growth</span>
+            <span id="v-growth" class="big">—</span>
+            <span id="v-growth-sub" class="sub"></span>
+          </div>
+        </div>
+        <p id="v-summary" class="vigor-summary"></p>
+        <div class="zone-legend">
+          <span><i class="lg lg-none"></i>Healthy</span>
+          <span><i class="lg lg-mild"></i>Mild</span>
+          <span><i class="lg lg-moderate"></i>Moderate</span>
+          <span><i class="lg lg-severe"></i>Severe</span>
+        </div>
+      </section>
+
+      <!-- Zone-based action plan / prescription -->
+      <section data-tab="advisory" id="rx" class="rx">
+        <h3>📋 Action plan &amp; prescription</h3>
+        <p id="rx-summary" class="rx-summary">Building action plan…</p>
+        <div id="rx-totals" class="rx-totals"></div>
+        <div id="rx-scout" class="rx-scout"></div>
+        <div class="rx-downloads">
+          <a id="rx-dl-geojson" class="dl-btn" download>⬇ GeoJSON (VR map)</a>
+          <a id="rx-dl-csv" class="dl-btn" download>⬇ CSV</a>
+        </div>
+      </section>
+
+      <!-- Field scouting log (ground-truth diary) -->
+      <section data-tab="advisory" id="scout" class="scout">
+        <div class="scout-head">
+          <h3>🔍 Scouting log</h3>
+          <button id="scout-add-btn" class="mini-btn" type="button">＋ Log observation</button>
+        </div>
+        <p class="scout-hint">Walk the field, confirm what the satellite flagged, and
+          build a ground-truth diary.</p>
+
+        <form id="scout-form" class="scout-form hidden">
+          <div class="sc-loc-row">
+            <label>Latitude<input id="sc-lat" type="number" step="0.00001" placeholder="lat" /></label>
+            <label>Longitude<input id="sc-lon" type="number" step="0.00001" placeholder="lon" /></label>
+          </div>
+          <div class="sc-loc-pick">
+            <button id="sc-gps" type="button" class="mini-btn">📍 My GPS</button>
+            <select id="sc-zone"><option value="">Pin to flagged zone…</option></select>
+          </div>
+          <div class="sc-row">
+            <label>Category
+              <select id="sc-category">
+                <option value="pest">🐛 Pest</option>
+                <option value="disease">🦠 Disease</option>
+                <option value="weed">🌿 Weed</option>
+                <option value="water">💧 Water (logging/drought)</option>
+                <option value="nutrient">🧪 Nutrient</option>
+                <option value="damage">⚠️ Damage (hail/lodging/animal)</option>
+                <option value="healthy">✅ Healthy</option>
+                <option value="other">📌 Other</option>
+              </select>
+            </label>
+            <label>Severity
+              <select id="sc-severity">
+                <option value="low">Low</option>
+                <option value="medium" selected>Medium</option>
+                <option value="high">High</option>
+              </select>
+            </label>
+          </div>
+          <label>Note<textarea id="sc-note" rows="2" placeholder="What did you find?"></textarea></label>
+          <label class="sc-photo-lbl">Photo (optional)
+            <input id="sc-photo" type="file" accept="image/*" capture="environment" />
+          </label>
+          <div class="sc-form-actions">
+            <button id="sc-save" type="submit">Save observation</button>
+            <button id="sc-cancel" type="button" class="ghost">Cancel</button>
+          </div>
+          <div id="sc-error" class="sc-error"></div>
+        </form>
+
+        <div id="scout-list" class="scout-list"></div>
+      </section>
+
+      <section data-tab="health" id="indices" class="chart-section">
+        <div class="chart-head">
+          <h3>Vegetation indices (last 6 months)</h3>
+          <div id="idx-toggle" class="idx-toggle">
+            <button type="button" data-idx="ndvi" class="on">NDVI</button>
+            <button type="button" data-idx="ndre">NDRE</button>
+            <button type="button" data-idx="savi">SAVI</button>
+            <button type="button" data-idx="evi">EVI</button>
+            <button type="button" data-idx="ndwi">NDWI</button>
+          </div>
+        </div>
+        <div class="chart-box"><canvas id="ndvi-chart"></canvas></div>
+        <p class="idx-note">NDVI saturates in dense canopy — <b>NDRE</b> (red-edge)
+          keeps responding, so it's the better guide for in-season nitrogen.
+          <b>SAVI</b> corrects for bare soil early on.</p>
+      </section>
+
+      <!-- Crop damage / insurance claim -->
+      <section data-tab="records" id="damage" class="damage">
+        <div class="dmg-head">
+          <h3>🛡️ Damage & insurance claim</h3>
+          <span id="dmg-badge" class="dmg-badge">—</span>
+        </div>
+        <p id="dmg-summary" class="dmg-summary">Checking for damage…</p>
+        <div id="dmg-evidence" class="dmg-evidence"></div>
+        <a id="dmg-claim-btn" class="claim-btn" download>⬇ Download claim report (PDF)</a>
+        <p class="dmg-note">Satellite acquisition dates are fixed at capture and can't be
+          back-dated — an independent record to accompany a PMFBY claim.</p>
+      </section>
+
+      <!-- Farm productivity / credit-readiness -->
+      <section data-tab="finance" id="credit" class="credit">
+        <div class="cr-head">
+          <h3>🏦 Farm credit-readiness</h3>
+          <span id="cr-grade" class="cr-grade">—</span>
+        </div>
+        <div class="cr-score-wrap">
+          <div class="cr-score"><span id="cr-score">—</span><small>/100</small></div>
+          <div class="cr-bar"><div id="cr-bar-fill" class="cr-bar-fill"></div></div>
+        </div>
+        <p id="cr-summary" class="cr-summary">Assessing land productivity…</p>
+        <div id="cr-components" class="cr-components"></div>
+        <div id="cr-kcc" class="cr-kcc"></div>
+        <a id="cr-pdf" class="cr-pdf" download>⬇ Download farm credit report (PDF)</a>
+        <p class="cr-note"><b>Not a credit score.</b> This assesses the <b>land</b> from its
+          satellite record only — no repayment history, income or CIBIL data. It is
+          evidence to support a KCC application; the bank does its own credit appraisal.</p>
+      </section>
+
+      <!-- Multi-year season archive -->
+      <section data-tab="records" id="history" class="history">
+        <div class="hist-head">
+          <h3>📅 Season history</h3>
+          <select id="hist-years">
+            <option value="3">3 years</option>
+            <option value="5" selected>5 years</option>
+            <option value="8">8 years</option>
+          </select>
+        </div>
+        <p id="hist-summary" class="hist-summary">Loading archive…</p>
+        <div id="hist-stats" class="hist-stats"></div>
+        <div id="hist-seasons" class="hist-seasons"></div>
+      </section>
+
+      <!-- Sentinel-1 radar (all-weather) -->
+      <section data-tab="health" id="radar" class="radar">
+        <div class="radar-head">
+          <h3>📡 Radar (Sentinel-1) — all-weather</h3>
+          <span id="rd-status" class="rd-badge">—</span>
+        </div>
+        <p id="rd-summary" class="radar-summary">Loading radar…</p>
+        <div id="rd-body">
+          <div id="rd-flood" class="rd-flood"></div>
+          <div id="rd-gap" class="rd-gap"></div>
+          <div class="rd-stats">
+            <div class="stat-cell"><span class="label">RVI</span>
+              <span id="rd-rvi" class="big">—</span><span id="rd-rvi-sub" class="sub"></span></div>
+            <div class="stat-cell"><span class="label">VV</span>
+              <span id="rd-vv" class="big">—</span><span class="sub">dB</span></div>
+            <div class="stat-cell"><span class="label">VH</span>
+              <span id="rd-vh" class="big">—</span><span class="sub">dB</span></div>
+          </div>
+          <div id="rd-soil" class="rd-soil"></div>
+          <div class="chart-box"><canvas id="radar-chart"></canvas></div>
+          <p id="rd-note" class="radar-note"></p>
+        </div>
+      </section>
+
+      <div data-tab="health" id="ndvi-image-box" class="ndvi-image-box hidden">
+        <h3>Latest NDVI map</h3>
+        <img id="ndvi-image" alt="NDVI thumbnail" />
+      </div>
+      </div><!-- /#detail-full -->
+    </aside>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="/config.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

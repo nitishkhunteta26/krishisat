@@ -1,0 +1,15 @@
+# Caddy block for KrishiSat (auto-HTTPS). Add to your existing Caddyfile,
+# then `caddy reload`. Replace crop.example.com with your subdomain.
+
+crop.example.com {
+    reverse_proxy 127.0.0.1:8090 {
+        # report.pdf / vigor-map can take ~60s (Copernicus + map rendering).
+        transport http {
+            read_timeout 180s
+        }
+    }
+    request_body {
+        max_size 12MB          # scouting photo uploads
+    }
+    encode gzip
+}
