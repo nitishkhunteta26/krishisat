@@ -18,7 +18,8 @@ from typing import Optional
 from .. import database as db
 from ..config import get_settings
 from ..schemas import DailyTasksReport, Task
-from . import bundle as bundle_svc, cache
+from . import bundle as bundle_svc, cache, tasks
+from .bundle import _TASK_INPUTS
 from ..services.sentinel import SentinelService
 
 _sentinel = SentinelService()
@@ -50,21 +51,40 @@ async def build_field_daily_tasks(field_id: int, task_date: Optional[str] = None
     if not field:
         raise ValueError(f"Field {field_id} not found")
 
-    # Run the full per-field analysis bundle once today. Requesting "tasks"
-    # pulls in all the task input sections (weather, irrigation, pest_risk, …)
-    # internally; build_bundle already ran tasks.generate(), so bundle["tasks"]
-    # is the finished TasksReport for this field.
-    bundle = await bundle_svc.build_bundle(_sentinel, field, ["tasks"], years=5)
-    report = bundle.get("tasks") or {}
+    # Run the full per-field analysis bundle once today, pulling in every
+    # section that tasks.generate needs as input. build_bundle emits only the
+    # requested keys, so we ask for all task-input sections explicitly so the
+    # grounded signals (weather, irrigation, pest_risk, …) are available to
+    # tasks.generate — including optional AI polish — instead of re-using the
+    # already-filtered weekly task list verbatim.
+    sections_requested = ["tasks"] + sorted(_TASK_INPUTS)
+    bundle = await bundle_svc.build_bundle(
+        _sentinel, field, sections_requested, years=5)
     source = bundle.get("data_source", "demo")
+    sections = {k: v for k, v in bundle.items()
+                if k in _TASK_INPUTS}
 
-    # Overlay today's per-day completions, cap at daily_task_max.
+    report = await tasks.generate(field, sections, source)
+
+    # Overlay today's per-day completions. A daily item done today stays done
+    # today but reappears tomorrow if the condition persists (unlike the weekly
+    # list's 72h suppression).
     completed = db.completed_daily_task_ids(field_id, task_date)
     tasks_out: list[dict] = []
     for t in report.get("tasks", []):
         item = dict(t)
         item["done"] = bool(item.get("done")) or item["id"] in completed
         tasks_out.append(item)
+
+    # Genuine daily checklist: today-due and urgent items first.
+    def sort_key(t: dict):
+        due_order = {"today": 0, "tomorrow": 1, "soon": 2, "this week": 3, "next few days": 4}
+        prio_order = {"high": 0, "medium": 1, "low": 2}
+        return (
+            due_order.get(str(t.get("due", "")).lower(), 99),
+            prio_order.get(t.get("priority", "medium"), 99),
+        )
+    tasks_out.sort(key=sort_key)
     tasks_out = tasks_out[: settings.daily_task_max]
 
     summary = report.get("summary") or _default_summary(tasks_out)
