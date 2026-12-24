@@ -382,84 +382,7 @@ const TASK_ICON = {
   scouting: "🔎", harvest: "🌾", market: "💰", general: "📌",
 };
 
-function loadTasks(id) {
-  const summary = document.getElementById("tasks-summary");
-  const list = document.getElementById("tasks-list");
-  const badge = document.getElementById("tasks-badge");
-  summary.textContent = "Finding what needs your attention…";
-  list.innerHTML = "";
-  badge.textContent = "";
-  setLoading("tasks-panel", true);
-  api.get(`/api/fields/${id}/tasks`)
-    .then((d) => { if (state.selectedId === id) { state.tasks = d; renderTasks(id, d); } })
-    .catch(() => {
-      if (state.selectedId === id) summary.textContent = "Tasks unavailable right now.";
-    })
-    .finally(() => { if (state.selectedId === id) setLoading("tasks-panel", false); });
-}
-
-// Recompute the "N to do" pill from the (possibly toggled) task list.
-function refreshTaskBadge(d) {
-  const badge = document.getElementById("tasks-badge");
-  const tasks = d.tasks || [];
-  const pending = tasks.filter((t) => !t.done).length;
-  badge.textContent = pending ? `${pending} to do` : (tasks.length ? "all done" : "");
-  badge.className = "tasks-badge" + (pending ? " has" : "");
-}
-
-function renderTasks(fieldId, d) {
-  const summary = document.getElementById("tasks-summary");
-  const list = document.getElementById("tasks-list");
-  const badge = document.getElementById("tasks-badge");
-  const tasks = d.tasks || [];
-
-  refreshTaskBadge(d);
-  if (d.generated_by === "huggingface") badge.title = "AI-assisted (" + (d.model || "HF") + ")";
-  summary.textContent = d.summary || "";
-
-  if (!tasks.length) {
-    list.innerHTML = '<li class="task-empty">No urgent action — crop looks on track. 👍</li>';
-    return;
-  }
-
-  list.innerHTML = "";
-  tasks.forEach((t) => {
-    const li = document.createElement("li");
-    li.className = `task prio-${t.priority}` + (t.done ? " done" : "");
-    li.innerHTML = `
-      <label class="task-check">
-        <input type="checkbox" ${t.done ? "checked" : ""} />
-        <span class="task-ic">${TASK_ICON[t.category] || "📌"}</span>
-      </label>
-      <div class="task-body">
-        <div class="task-title">${escapeHtml(t.title)}</div>
-        <div class="task-detail">${escapeHtml(t.detail || "")}</div>
-        <div class="task-meta">
-          <span class="task-due">⏱ ${escapeHtml(t.due || "")}</span>
-          <span class="task-prio prio-${t.priority}">${t.priority}</span>
-        </div>
-      </div>`;
-    // Persist completion server-side (syncs with the mobile app); optimistic UI.
-    li.querySelector("input").addEventListener("change", async (e) => {
-      const done = e.target.checked;
-      t.done = done;
-      li.classList.toggle("done", done);
-      refreshTaskBadge(d);
-      const url = `/api/fields/${fieldId}/tasks/${encodeURIComponent(t.id)}/complete`;
-      try {
-        if (done) await api.post(url, {}); else await api.del(url);
-      } catch {
-        t.done = !done;                       // revert on failure
-        e.target.checked = !done;
-        li.classList.toggle("done", !done);
-        refreshTaskBadge(d);
-      }
-    });
-    list.appendChild(li);
-  });
-}
-
-// ---- Today's tasks (per-field daily checklist) ------------------------------
+// ---- Daily tasks (per-field daily checklist) ------------------------------
 
 function loadDailyTasks(id) {
   const summary = document.getElementById("daily-tasks-summary");
@@ -567,7 +490,6 @@ function loadDetails(id) {
   loadSection("cropdetect", id, "detect-crop", renderCropDetect);
   loadIrrigation(id);
   loadSection("radar", id, "radar", renderRadar);
-  loadTasks(id);   // "Tasks for you" — lives under the Advisory tab
   loadDailyTasks(id);   // per-field daily checklist, fresh every calendar day
   loadSection("advisory", id, "advisory", renderAdvisory);
   loadSection("market", id, "market", renderMarket);

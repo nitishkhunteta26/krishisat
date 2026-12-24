@@ -93,7 +93,7 @@ async def send_daily_tasks(field_id: int) -> dict:
     target = _owner_target(field_id)
     report = await daily_svc.build_field_daily_tasks(field_id)
 
-    title = f"Today's tasks for {field.get('name') or 'your field'}"
+    title = f"Daily tasks for {field.get('name') or 'your field'}"
     body = report.summary or ""
     lang = target["language"] if target else i18n.DEFAULT_LANG
 
