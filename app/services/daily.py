@@ -41,34 +41,36 @@ async def build_field_daily_tasks(field_id: int, task_date: Optional[str] = None
     task_date = _valid_task_date(task_date)
     settings = get_settings()
 
-    # --- cache hit: zero satellite/weather calls -----------------------------
-    cache_key = {"field": field_id, "date": task_date}
-    hit = cache.load_json("daily-tasks", cache_key, settings.daily_cache_ttl)
-    if hit is not None:
-        return DailyTasksReport(**hit)
-
     field = db.get_field(field_id)
     if not field:
         raise ValueError(f"Field {field_id} not found")
 
-    # Run the full per-field analysis bundle once today, pulling in every
-    # section that tasks.generate needs as input. build_bundle emits only the
-    # requested keys, so we ask for all task-input sections explicitly so the
-    # grounded signals (weather, irrigation, pest_risk, …) are available to
-    # tasks.generate — including optional AI polish — instead of re-using the
-    # already-filtered weekly task list verbatim.
-    sections_requested = ["tasks"] + sorted(_TASK_INPUTS)
-    bundle = await bundle_svc.build_bundle(
-        _sentinel, field, sections_requested, years=5)
-    source = bundle.get("data_source", "demo")
-    sections = {k: v for k, v in bundle.items()
-                if k in _TASK_INPUTS}
+    # --- cache hit: zero satellite/weather calls -----------------------------
+    cache_key = {"field": field_id, "date": task_date}
+    hit = cache.load_json("daily-tasks", cache_key, settings.daily_cache_ttl)
+    if hit is not None:
+        report = dict(hit)
+    else:
+        # Run the full per-field analysis bundle once today, pulling in every
+        # section that tasks.generate needs as input. build_bundle emits only the
+        # requested keys, so we ask for all task-input sections explicitly so the
+        # grounded signals (weather, irrigation, pest_risk, …) are available to
+        # tasks.generate — including optional AI polish — instead of re-using the
+        # already-filtered weekly task list verbatim.
+        sections_requested = ["tasks"] + sorted(_TASK_INPUTS)
+        bundle = await bundle_svc.build_bundle(
+            _sentinel, field, sections_requested, years=5)
+        source = bundle.get("data_source", "demo")
+        sections = {k: v for k, v in bundle.items()
+                    if k in _TASK_INPUTS}
 
-    report = await tasks.generate(field, sections, source)
+        report = await tasks.generate(field, sections, source)
 
     # Overlay today's per-day completions. A daily item done today stays done
     # today but reappears tomorrow if the condition persists (unlike the weekly
-    # list's 72h suppression).
+    # list's 72h suppression). Applied on both cache hit and cache miss so a
+    # completion written to daily_task_completions is never shadowed by a stale
+    # cached report.
     completed = db.completed_daily_task_ids(field_id, task_date)
     tasks_out: list[dict] = []
     for t in report.get("tasks", []):
